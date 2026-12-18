@@ -327,6 +327,7 @@ class Tools:
         self.mem_limit_mb = mem_limit_mb
         self._confirm_session = None
         self._touched = set()
+        self._allowed_commands: set = set()  # commands auto-approved in this session
         self._init_context()
 
     def _safe(self, rel: str) -> Path:
@@ -494,10 +495,18 @@ class Tools:
         return checked > 0
 
     def needs_approval(self, command: str) -> bool:
-        return not self.auto_approve and not self._is_safe_command(command)
+        # If auto-approve is on, no approval needed
+        if self.auto_approve:
+            return False
+        # If the command was already allowed in this session, skip approval
+        if command in self._allowed_commands:
+            return False
+        # Otherwise, check if it's structurally safe
+        return not self._is_safe_command(command)
 
     def prompt_approval(self, command: str) -> str:
-        """Ask the user. Returns 'y', 'n' or 'ask'."""
+        """Ask the user. Returns 'y', 'n' or 'ask'.
+        If user says 'y', the command is added to the temporary allow list for this session."""
         try:
             if HAS_PROMPT_TOOLKIT:
                 if self._confirm_session is None:
@@ -524,6 +533,7 @@ class Tools:
             return "n"
         answer = (answer or "").strip().lower()
         if answer in ("y", "yes"):
+            self._allowed_commands.add(command)  # remember this command for the session
             return "y"
         if answer == "ask":
             return "ask"
